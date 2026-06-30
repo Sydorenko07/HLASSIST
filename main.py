@@ -74,10 +74,23 @@ async def main() -> None:
         "command",
         nargs="?",
         default="ws",
-        choices=["ws", "verify"],
-        help="ws — demo WebSocket; verify — запуск перевірки",
+        choices=["ws", "verify", "dashboard"],
+        help="ws — WebSocket; verify — перевірка; dashboard — веб-Dashboard",
     )
-    parser.add_argument("--duration", type=float, default=None, help="Duration for ws demo (seconds)")
+    parser.add_argument(
+        "--duration", type=float, default=None, help="Duration for ws demo (seconds)"
+    )
+    parser.add_argument(
+        "--host",
+        default=None,
+        help="Dashboard host (перевизначає DASHBOARD_HOST)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Dashboard port (перевизначає DASHBOARD_PORT)",
+    )
     args = parser.parse_args()
 
     setup_logging(level=settings.log_level, log_file=settings.log_file)
@@ -88,7 +101,33 @@ async def main() -> None:
         code = await verify_websocket(duration=20.0, coins=settings.hyperliquid_coins)
         raise SystemExit(code)
 
+    if args.command == "dashboard":
+        await run_dashboard(host=args.host, port=args.port)
+        return
+
     await run_websocket_demo(duration=args.duration)
+
+
+async def run_dashboard(host: str | None = None, port: int | None = None) -> None:
+    """Запустити веб-Dashboard через uvicorn.
+
+    Args:
+        host: Адреса для прив'язки (за замовчуванням ``settings.dashboard_host``).
+        port: Порт для прив'язки (за замовчуванням ``settings.dashboard_port``).
+    """
+    import uvicorn
+
+    from dashboard import create_app
+
+    bind_host = host or settings.dashboard_host
+    bind_port = port or settings.dashboard_port
+    app = create_app(settings)
+    uv_config = uvicorn.Config(
+        app, host=bind_host, port=bind_port, log_level=settings.log_level.lower()
+    )
+    server = uvicorn.Server(uv_config)
+    logger.info("Запуск Dashboard на http://%s:%s", bind_host, bind_port)
+    await server.serve()
 
 
 if __name__ == "__main__":

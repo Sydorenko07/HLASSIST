@@ -35,7 +35,9 @@ class Settings:
     log_file: Path = field(default_factory=lambda: PROJECT_ROOT / "logs" / "app.log")
     database_url: str = "sqlite+aiosqlite:///./data/trading_assistant.db"
     min_signals_for_training: int = 1000
-    model_path: Path = field(default_factory=lambda: PROJECT_ROOT / "models" / "signal_predictor.pkl")
+    model_path: Path = field(
+        default_factory=lambda: PROJECT_ROOT / "models" / "signal_predictor.pkl"
+    )
 
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
@@ -46,6 +48,9 @@ class Settings:
     telegram_twap_session: Path = field(
         default_factory=lambda: PROJECT_ROOT / "data" / "telethon_twap.session"
     )
+
+    dashboard_host: str = "127.0.0.1"
+    dashboard_port: int = 8080
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -99,6 +104,8 @@ class Settings:
                 "TELEGRAM_TWAP_CHANNEL", defaults.telegram_twap_channel
             ),
             telegram_twap_session=telegram_twap_session,
+            dashboard_host=os.getenv("DASHBOARD_HOST", defaults.dashboard_host),
+            dashboard_port=int(os.getenv("DASHBOARD_PORT", str(defaults.dashboard_port))),
         )
 
 

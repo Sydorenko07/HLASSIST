@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, case, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.models import SignalRecord
@@ -98,3 +99,124 @@ class SignalRepository:
         """Return the total number of stored signal records."""
         result = await self._session.execute(select(func.count(SignalRecord.id)))
         return int(result.scalar_one())
+
+    async def aggregate_stats(self) -> AggregatedStats:
+        """Return portfolio-wide aggregates computed from completed signals."""
+        total_profit = func.coalesce(func.sum(SignalRecord.profit), 0.0)
+        win_count = func.sum(
+            case((SignalRecord.profit > 0, 1), else_=0)
+        )
+        completed_count = func.count(SignalRecord.profit)
+        avg_profit = func.coalesce(
+            func.avg(SignalRecord.profit), None
+        )
+        max_drawdown = func.coalesce(
+            func.max(SignalRecord.max_drawdown), 0.0
+        )
+        avg_drawdown = func.coalesce(
+            func.avg(SignalRecord.max_drawdown), None
+        )
+
+        statement = select(
+            total_profit.label("total_profit"),
+            win_count.label("win_count"),
+            completed_count.label("completed_count"),
+            avg_profit.label("avg_profit"),
+            max_drawdown.label("max_drawdown"),
+            avg_drawdown.label("avg_drawdown"),
+        )
+        result = await self._session.execute(statement)
+        row = result.one()
+        return AggregatedStats(
+            total_profit=float(row.total_profit or 0.0),
+            win_count=int(row.win_count or 0),
+            completed_count=int(row.completed_count or 0),
+            avg_profit=float(row.avg_profit) if row.avg_profit is not None else None,
+            max_drawdown=float(row.max_drawdown or 0.0),
+            avg_drawdown=float(row.avg_drawdown) if row.avg_drawdown is not None else None,
+        )
+
+    async def coin_stats(self, *, limit: int = 50) -> list[CoinStats]:
+        """Return per-coin aggregates ordered by total profit descending."""
+        total_profit = func.coalesce(func.sum(SignalRecord.profit), 0.0)
+        win_count = func.sum(case((SignalRecord.profit > 0, 1), else_=0))
+        completed_count = func.count(SignalRecord.profit)
+        avg_profit = func.coalesce(func.avg(SignalRecord.profit), None)
+
+        statement = (
+            select(
+                SignalRecord.coin.label("coin"),
+                total_profit.label("total_profit"),
+                win_count.label("win_count"),
+                completed_count.label("completed_count"),
+                avg_profit.label("avg_profit"),
+            )
+            .group_by(SignalRecord.coin)
+            .order_by(desc(total_profit))
+            .limit(limit)
+        )
+        result = await self._session.execute(statement)
+        return [
+            CoinStats(
+                coin=row.coin,
+                total_profit=float(row.total_profit or 0.0),
+                win_count=int(row.win_count or 0),
+                completed_count=int(row.completed_count or 0),
+                avg_profit=float(row.avg_profit) if row.avg_profit is not None else None,
+            )
+            for row in result.all()
+        ]
+
+    async def pnl_series(self, *, limit: int = 500) -> list[PnlPoint]:
+        """Return cumulative PnL points ordered by event time (ascending)."""
+        statement = (
+            select(
+                SignalRecord.event_time.label("event_time"),
+                SignalRecord.coin.label("coin"),
+                SignalRecord.profit.label("profit"),
+            )
+            .where(SignalRecord.profit.is_not(None))
+            .order_by(SignalRecord.event_time.asc())
+            .limit(limit)
+        )
+        result = await self._session.execute(statement)
+        return [
+            PnlPoint(
+                event_time=row.event_time,
+                coin=row.coin,
+                profit=float(row.profit or 0.0),
+            )
+            for row in result.all()
+        ]
+
+
+@dataclass(frozen=True, slots=True)
+class AggregatedStats:
+    """Portfolio-wide aggregates computed from completed signals."""
+
+    total_profit: float
+    win_count: int
+    completed_count: int
+    avg_profit: float | None
+    max_drawdown: float
+    avg_drawdown: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class CoinStats:
+    """Per-coin aggregated performance metrics."""
+
+    coin: str
+    total_profit: float
+    win_count: int
+    completed_count: int
+    avg_profit: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class PnlPoint:
+    """Single point in the cumulative profit time series."""
+
+    event_time: datetime
+    coin: str
+    profit: float

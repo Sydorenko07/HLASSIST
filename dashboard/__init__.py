@@ -5,5 +5,24 @@ Web-інтерфейс з графіками, статистикою Win Rate, P
 """
 
 from dashboard.app import create_app
+from dashboard.routes import router
+from dashboard.schemas import (
+    CoinPerformance,
+    DashboardData,
+    PnLPoint,
+    SignalSummary,
+    SummaryStats,
+)
+from dashboard.service import DashboardConfig, DashboardService
 
-__all__ = ["create_app"]
+__all__ = [
+    "CoinPerformance",
+    "DashboardConfig",
+    "DashboardData",
+    "DashboardService",
+    "PnLPoint",
+    "SignalSummary",
+    "SummaryStats",
+    "create_app",
+    "router",
+]

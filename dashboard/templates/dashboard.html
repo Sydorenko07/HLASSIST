@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyperliquid Trading Assistant — Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0b0f17;
+            --panel: #141a26;
+            --panel-2: #1b2230;
+            --border: #232c3d;
+            --text: #e6edf6;
+            --muted: #8b97a8;
+            --accent: #4f8cff;
+            --green: #16c784;
+            --red: #ea3943;
+            --yellow: #f7a32b;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 24px;
+        }
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        h1 { margin: 0; font-size: 1.5rem; letter-spacing: 0.3px; }
+        h1 .dot { color: var(--accent); }
+        .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+        .btn {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 9px 16px;
+            border-radius: 9px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 600;
+            transition: opacity .15s;
+        }
+        .btn:hover { opacity: .85; }
+
+        /* KPI cards */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .kpi {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+        }
+        .kpi .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: .6px; }
+        .kpi .value { font-size: 1.7rem; font-weight: 700; margin-top: 8px; }
+        .kpi .sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+        .pos { color: var(--green); }
+        .neg { color: var(--red); }
+
+        /* Chart panels */
+        .panels {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        @media (max-width: 900px) { .panels { grid-template-columns: 1fr; } }
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+        }
+        .panel h2 { margin: 0 0 14px; font-size: 1.02rem; }
+        .chart-wrap { position: relative; height: 300px; }
+        .chart-wrap.small { height: 300px; }
+
+        /* Tables */
+        .tables { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+        @media (max-width: 900px) { .tables { grid-template-columns: 1fr; } }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+        th { color: var(--muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; letter-spacing: .5px; }
+        td.num { font-variant-numeric: tabular-nums; }
+
+        .badge { padding: 2px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 600; }
+        .badge.long { background: rgba(22,199,132,.15); color: var(--green); }
+        .badge.short { background: rgba(234,57,67,.15); color: var(--red); }
+        .badge.none { background: rgba(139,151,168,.15); color: var(--muted); }
+
+        .footer-note { color: var(--muted); font-size: 0.78rem; text-align: center; margin-top: 8px; }
+        .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+    </style>
+</head>
+<body>
+    <header>
+        <div>
+            <h1>Hyperliquid <span class="dot">Trading Assistant</span></h1>
+            <div class="subtitle">Аналітика сигналів · Win Rate · PnL · Рейтинг монет</div>
+        </div>
+        <button class="btn" id="refreshBtn">Оновити</button>
+    </header>
+
+    <!-- KPI -->
+    <section class="kpi-grid" id="kpiGrid">
+        <div class="kpi"><div class="label">Win Rate</div><div class="value" id="winRate">—</div><div class="sub" id="winSub">—</div></div>
+        <div class="kpi"><div class="label">Загальний PnL</div><div class="value" id="totalPnl">—</div><div class="sub">нетто</div></div>
+        <div class="kpi"><div class="label">Середній прибуток</div><div class="value" id="avgProfit">—</div><div class="sub">на сигнал</div></div>
+        <div class="kpi"><div class="label">Макс. просадка</div><div class="value" id="maxDd">—</div><div class="sub" id="ddSub">—</div></div>
+        <div class="kpi"><div class="label">Усього сигналів</div><div class="value" id="totalSignals">—</div><div class="sub" id="completedSub">—</div></div>
+    </section>
+
+    <!-- Charts -->
+    <section class="panels">
+        <div class="panel">
+            <h2>Кумулятивний PnL</h2>
+            <div class="chart-wrap"><canvas id="pnlChart"></canvas></div>
+        </div>
+        <div class="panel">
+            <h2>Win / Loss</h2>
+            <div class="chart-wrap small"><canvas id="winLossChart"></canvas></div>
+        </div>
+    </section>
+
+    <!-- Coin rankings -->
+    <section class="tables">
+        <div class="panel">
+            <h2>Найкращі монети</h2>
+            <table>
+                <thead><tr><th>Монета</th><th>PnL</th><th>Win %</th><th>Сигналів</th></tr></thead>
+                <tbody id="topCoins"></tbody>
+            </table>
+        </div>
+        <div class="panel">
+            <h2>Найгірші монети</h2>
+            <table>
+                <thead><tr><th>Монета</th><th>PnL</th><th>Win %</th><th>Сигналів</th></tr></thead>
+                <tbody id="worstCoins"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Recent signals -->
+    <section class="panel">
+        <h2>Останні сигнали</h2>
+        <table>
+            <thead>
+                <tr><th>Час</th><th>Монета</th><th>Напрям</th><th>Score</th><th>Результат</th><th class="num">Прибуток</th><th class="num">Просадка</th></tr>
+            </thead>
+            <tbody id="recentSignals"></tbody>
+        </table>
+        <div class="footer-note">Дані оновлюються натисканням «Оновити»</div>
+    </section>
+
+    <script>
+    (function () {
+        const fmt = (v, d = 4) => (v === null || v === undefined || isNaN(v)) ? "—" : Number(v).toFixed(d);
+        const pnlColor = (v) => (v > 0) ? "pos" : (v < 0 ? "neg" : "");
+
+        let pnlChart = null, winLossChart = null;
+
+        async function fetchDashboard() {
+            const res = await fetch("/api/dashboard");
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
+        }
+
+        function setKpi(d) {
+            const s = d.summary;
+            document.getElementById("winRate").textContent = fmt(s.win_rate, 1) + "%";
+            document.getElementById("winSub").textContent = `${s.win_count}W / ${s.loss_count}L`;
+            const tp = document.getElementById("totalPnl");
+            tp.textContent = fmt(s.total_pnl, 2);
+            tp.className = "value " + pnlColor(s.total_pnl);
+            const ap = document.getElementById("avgProfit");
+            ap.textContent = fmt(s.avg_profit, 4);
+            ap.className = "value " + pnlColor(s.avg_profit);
+            const md = document.getElementById("maxDd");
+            md.textContent = fmt(s.max_drawdown, 4);
+            md.className = "value " + (s.max_drawdown < 0 ? "neg" : "");
+            document.getElementById("ddSub").textContent = "сер.: " + fmt(s.avg_drawdown, 4);
+            document.getElementById("totalSignals").textContent = s.total_signals;
+            document.getElementById("completedSub").textContent = "завершено: " + s.completed_signals;
+        }
+
+        function fillCoins(id, coins) {
+            const tbody = document.getElementById(id);
+            if (!coins || !coins.length) {
+                tbody.innerHTML = '<tr><td colspan="4" class="empty">Немає даних</td></tr>';
+                return;
+            }
+            tbody.innerHTML = coins.map(c => `
+                <tr>
+                    <td><strong>${c.coin}</strong></td>
+                    <td class="num ${pnlColor(c.total_pnl)}">${fmt(c.total_pnl, 2)}</td>
+                    <td class="num">${fmt(c.win_rate, 1)}%</td>
+                    <td class="num">${c.completed_signals}</td>
+                </tr>`).join("");
+        }
+
+        function fillRecent(signals) {
+            const tbody = document.getElementById("recentSignals");
+            if (!signals || !signals.length) {
+                tbody.innerHTML = '<tr><td colspan="7" class="empty">Сигналів ще немає</td></tr>';
+                return;
+            }
+            tbody.innerHTML = signals.map(s => {
+                const dir = (s.direction || "").toUpperCase();
+                const badge = dir === "LONG" ? "long" : (dir === "SHORT" ? "short" : "none");
+                const time = s.event_time ? new Date(s.event_time).toLocaleString("uk-UA") : "—";
+                return `
+                <tr>
+                    <td>${time}</td>
+                    <td><strong>${s.coin}</strong></td>
+                    <td><span class="badge ${badge}">${dir || "—"}</span></td>
+                    <td class="num">${fmt(s.score, 1)}</td>
+                    <td>${s.signal_result || "—"}</td>
+                    <td class="num ${pnlColor(s.profit)}">${fmt(s.profit, 4)}</td>
+                    <td class="num">${fmt(s.max_drawdown, 4)}</td>
+                </tr>`;
+            }).join("");
+        }
+
+        function renderPnl(series) {
+            const ctx = document.getElementById("pnlChart").getContext("2d");
+            const labels = (series || []).map(p => {
+                const d = new Date(p.timestamp);
+                return isNaN(d) ? p.timestamp : d.toLocaleString("uk-UA");
+            });
+            const data = (series || []).map(p => p.pnl);
+            if (pnlChart) pnlChart.destroy();
+            pnlChart = new Chart(ctx, {
+                type: "line",
+                data: {
+                    labels,
+                    datasets: [{
+                        label: "Кумулятивний PnL",
+                        data,
+                        borderColor: "#4f8cff",
+                        backgroundColor: "rgba(79,140,255,0.12)",
+                        fill: true,
+                        tension: 0.25,
+                        pointRadius: 0,
+                        borderWidth: 2,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: "#8b97a8", maxTicksLimit: 8 }, grid: { color: "#232c3d" } },
+                        y: { ticks: { color: "#8b97a8" }, grid: { color: "#232c3d" } },
+                    },
+                },
+            });
+        }
+
+        function renderWinLoss(s) {
+            const ctx = document.getElementById("winLossChart").getContext("2d");
+            if (winLossChart) winLossChart.destroy();
+            winLossChart = new Chart(ctx, {
+                type: "doughnut",
+                data: {
+                    labels: ["Wins", "Losses"],
+                    datasets: [{
+                        data: [s.win_count, s.loss_count],
+                        backgroundColor: ["#16c784", "#ea3943"],
+                        borderWidth: 0,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: "bottom", labels: { color: "#8b97a8" } } },
+                },
+            });
+        }
+
+        async function load() {
+            try {
+                const d = await fetchDashboard();
+                setKpi(d);
+                fillCoins("topCoins", d.top_coins);
+                fillCoins("worstCoins", d.worst_coins);
+                fillRecent(d.recent_signals);
+                renderPnl(d.pnl_series);
+                renderWinLoss(d.summary);
+            } catch (e) {
+                console.error(e);
+                document.getElementById("recentSignals").innerHTML =
+                    '<tr><td colspan="7" class="empty">Помилка завантаження: ' + e.message + "</td></tr>";
+            }
+        }
+
+        document.getElementById("refreshBtn").addEventListener("click", load);
+        load();
+    })();
+    </script>
+</body>
+</html>
