@@ -1,0 +1,18 @@
+[project]
+name = "hyperliquid-trading-assistant"
+version = "0.1.0"
+description = "Telegram-бот для аналізу ринку Hyperliquid та генерації торгових сигналів"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]

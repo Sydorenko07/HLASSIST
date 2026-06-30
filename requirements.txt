@@ -1,0 +1,30 @@
+# WebSocket & HTTP
+websockets>=13.0
+aiohttp>=3.10.0
+
+# Database
+sqlalchemy[asyncio]>=2.0.0
+aiosqlite>=0.20.0
+
+# Telegram
+python-telegram-bot>=21.0
+telethon>=1.36.0
+
+# Data & indicators
+numpy>=2.0.0
+pandas>=2.2.0
+
+# AI (Етап 9)
+scikit-learn>=1.5.0
+
+# Config
+python-dotenv>=1.0.0
+
+# Dashboard (Етап 10)
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+
+# Dev
+pytest>=8.0.0
+pytest-asyncio>=0.24.0
+ruff>=0.8.0
